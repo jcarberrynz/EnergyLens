@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EnergyLens — Site Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Syne:wght@400;600;700;800&display=swap');
+
+  :root {
+    --bg: #0a0f0d;
+    --surface: #111a15;
+    --surface2: #172010;
+    --border: #1e3020;
+    --accent: #39e07a;
+    --accent2: #e0a239;
+    --accent3: #3984e0;
+    --accent-dim: rgba(57,224,122,0.12);
+    --accent2-dim: rgba(224,162,57,0.12);
+    --text: #d4e8d8;
+    --text-dim: #5a7860;
+    --text-mid: #8aac90;
+    --danger: #e05039;
+    --danger-dim: rgba(224,80,57,0.12);
+    --radius: 12px;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  .header {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(10,15,13,0.95);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+  }
+
+  .logo span { color: var(--text-dim); font-weight: 400; }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    display: inline-block;
+    margin-right: 8px;
+  }
+  .status-dot.active { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+  /* LAYOUT */
+  .main { max-width: 1400px; margin: 0 auto; padding: 32px; }
+
+  /* SETUP PANEL */
+  .setup-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+    margin-bottom: 32px;
+  }
+
+  .panel-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 18px;
+    color: var(--accent);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .panel-subtitle {
+    color: var(--text-dim);
+    font-size: 12px;
+    margin-bottom: 24px;
+  }
+
+  .setup-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 24px;
+  }
+
+  @media(max-width: 900px) { .setup-grid { grid-template-columns: 1fr; } }
+
+  .form-section { display: flex; flex-direction: column; gap: 14px; }
+
+  .form-section-label {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-mid);
+    margin-bottom: 2px;
+  }
+
+  label { font-size: 12px; color: var(--text-dim); display: block; margin-bottom: 4px; }
+
+  input[type="text"], input[type="number"], input[type="time"], select, textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 9px 12px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+  .day-picker { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .day-btn {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 6px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .day-btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .time-row { display: flex; gap: 8px; align-items: center; }
+  .time-row span { color: var(--text-dim); font-size: 11px; }
+
+  /* FILE DROP */
+  .file-drop {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+
+  .file-drop:hover, .file-drop.dragover {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+
+  .file-drop input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; padding: 0;
+  }
+
+  .file-drop-icon { font-size: 32px; margin-bottom: 8px; }
+  .file-drop-text { color: var(--text-mid); font-size: 12px; }
+  .file-drop-text strong { color: var(--accent); }
+  .file-loaded { color: var(--accent); font-size: 12px; margin-top: 8px; }
+
+  /* PRODUCTION TABLE */
+  .prod-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .prod-cell label { font-size: 10px; color: var(--text-dim); }
+  .prod-cell input { padding: 7px 10px; font-size: 12px; }
+
+  /* BUTTON */
+  .btn {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.5px;
+    padding: 14px 32px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0a0f0d;
+  }
+
+  .btn-primary:hover { background: #52f090; transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--text-mid);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:hover { border-color: var(--text-mid); }
+
+  .btn-row { display: flex; gap: 12px; align-items: center; margin-top: 24px; flex-wrap: wrap; }
+
+  /* DASHBOARD */
+  #dashboard { display: none; }
+  #dashboard.visible { display: block; }
+
+  /* KPI ROW */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  @media(max-width: 1100px) { .kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media(max-width: 700px) { .kpi-row { grid-template-columns: 1fr 1fr; } }
+
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  .kpi-card.warn::before { background: var(--accent2); }
+  .kpi-card.info::before { background: var(--accent3); }
+  .kpi-card.danger::before { background: var(--danger); }
+
+  .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-dim); margin-bottom: 8px; }
+  .kpi-value { font-family: var(--font-display); font-weight: 800; font-size: 28px; color: var(--text); line-height: 1; }
+  .kpi-unit { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+  .kpi-sub { font-size: 11px; color: var(--text-dim); margin-top: 6px; }
+  .kpi-highlight { color: var(--accent); }
+  .kpi-highlight.warn { color: var(--accent2); }
+  .kpi-highlight.danger { color: var(--danger); }
+
+  /* CHARTS */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+  }
+
+  .chart-card.full { grid-column: 1 / -1; }
+
+  .chart-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .chart-subtitle { font-size: 11px; color: var(--text-dim); margin-bottom: 20px; }
+
+  .chart-wrap { position: relative; }
+
+  /* ANOMALIES */
+  .anomaly-list { display: flex; flex-direction: column; gap: 10px; }
+
+  .anomaly-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent2);
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+
+  .anomaly-item.high { border-left-color: var(--danger); }
+  .anomaly-item.low { border-left-color: var(--accent3); }
+
+  .anomaly-badge {
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--accent2-dim);
+    color: var(--accent2);
+    white-space: nowrap;
+    margin-top: 1px;
+  }
+
+  .anomaly-item.high .anomaly-badge { background: var(--danger-dim); color: var(--danger); }
+  .anomaly-item.low .anomaly-badge { background: rgba(57,132,224,0.12); color: var(--accent3); }
+
+  .anomaly-text { font-size: 12px; color: var(--text-mid); }
+  .anomaly-text strong { color: var(--text); }
+
+  /* SPLIT BAR */
+  .split-section { margin-top: 16px; }
+
+  .split-bar-wrap {
+    display: flex;
+    height: 32px;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    border: 1px solid var(--border);
+  }
+
+  .split-bar-seg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: var(--font-display);
+    transition: width 0.8s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .split-legend { display: flex; gap: 20px; }
+
+  .split-legend-item { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-dim); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* BENCHMARK */
+  .bench-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .bench-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+  }
+
+  .bench-month { font-size: 11px; color: var(--text-dim); margin-bottom: 6px; }
+  .bench-val { font-family: var(--font-display); font-weight: 700; font-size: 20px; color: var(--accent); }
+  .bench-unit { font-size: 10px; color: var(--text-dim); }
+
+  /* AI COMMENTARY */
+  .ai-panel {
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 28px;
+    margin-top: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .ai-panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at top left, rgba(57,224,122,0.04), transparent 60%);
+    pointer-events: none;
+  }
+
+  .ai-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .ai-badge {
+    background: var(--accent);
+    color: #0a0f0d;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 1px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+
+  .ai-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 18px;
+  }
+
+  .ai-content {
+    color: var(--text-mid);
+    font-size: 13px;
+    line-height: 1.8;
+  }
+
+  .ai-content .section { margin-bottom: 20px; }
+  .ai-content h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+
+  .ai-content ul { padding-left: 16px; }
+  .ai-content li { margin-bottom: 4px; }
+
+  .ai-loading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* TOAST */
+  .toast {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    background: var(--danger);
+    color: white;
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-size: 13px;
+    z-index: 9999;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.3s;
+    pointer-events: none;
+  }
+
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .badge-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+
+  .badge {
+    font-size: 10px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+
+  .badge.green { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  .badge.amber { border-color: var(--accent2); color: var(--accent2); background: var(--accent2-dim); }
+  .badge.red { border-color: var(--danger); color: var(--danger); background: var(--danger-dim); }
+
+  hr.divider { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
+
+  .optional-tag {
+    font-size: 10px;
+    padding: 2px 7px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text-dim);
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+
+  .api-key-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 20px;
+  }
+
+  .api-key-row label { margin: 0; white-space: nowrap; color: var(--text-dim); }
+  .api-key-row input { border: none; background: transparent; flex: 1; }
+
+  .section-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 28px 0 24px;
+  }
+
+  .section-divider-line { flex: 1; border-top: 1px solid var(--border); }
+  .section-divider-label {
+    font-family: var(--font-display);
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">EnergyLens <span>/ Site Analytics</span></div>
+  <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim)">
+    <span class="status-dot" id="statusDot"></span>
+    <span id="statusLabel">Awaiting data</span>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- SETUP -->
+  <div class="setup-panel" id="setupPanel">
+    <div class="panel-title">
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      Site Configuration
+    </div>
+    <div class="panel-subtitle">Upload your half-hourly consumption data and configure site parameters to generate your energy profile.</div>
+
+    <div class="setup-grid">
+      <!-- COL 1: File + API key -->
+      <div class="form-section">
+        <div class="form-section-label">01 / Data Import</div>
+
+        <div>
+          <label>Half-hourly consumption CSV</label>
+          <div class="file-drop" id="fileDrop">
+            <input type="file" accept=".csv" id="csvFile" onchange="handleFile(this)">
+            <div class="file-drop-icon">📂</div>
+            <div class="file-drop-text">Drop CSV here or <strong>browse</strong></div>
+            <div class="file-drop-text" style="margin-top:6px;font-size:11px;">Expected: datetime column + kWh column</div>
+            <div class="file-loaded" id="fileLoaded"></div>
+          </div>
+        </div>
+
+        <div>
+          <label>Anthropic API Key <span style="color:var(--text-dim);font-size:10px;">(for AI commentary)</span></label>
+          <div class="api-key-row">
+            <label>🔑</label>
+            <input type="password" id="apiKey" placeholder="sk-ant-..." style="width:100%">
+          </div>
+        </div>
+
+        <div>
+          <label>Energy cost ($/kWh)</label>
+          <input type="number" id="energyCost" value="0.28" step="0.01" min="0">
+        </div>
+
+        <div>
+          <label>Site floor area (m²)</label>
+          <input type="number" id="floorArea" placeholder="e.g. 2500" min="1">
+        </div>
+      </div>
+
+      <!-- COL 2: Operating hours -->
+      <div class="form-section">
+        <div class="form-section-label">02 / Operating Hours</div>
+
+        <div>
+          <label>Operating days</label>
+          <div class="day-picker" id="dayPicker">
+            <button class="day-btn active" data-day="1">Mon</button>
+            <button class="day-btn active" data-day="2">Tue</button>
+            <button class="day-btn active" data-day="3">Wed</button>
+            <button class="day-btn active" data-day="4">Thu</button>
+            <button class="day-btn active" data-day="5">Fri</button>
+            <button class="day-btn" data-day="6">Sat</button>
+            <button class="day-btn" data-day="0">Sun</button>
+          </div>
+        </div>
+
+        <div>
+          <label>Operating hours</label>
+          <div class="time-row">
+            <input type="time" id="opStart" value="07:00" style="flex:1">
+            <span>to</span>
+            <input type="time" id="opEnd" value="18:00" style="flex:1">
+          </div>
+        </div>
+
+        <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;margin-top:8px;">
+          <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;">Summary</div>
+          <div id="schedSummary" style="font-size:12px;color:var(--text-mid);">Mon–Fri, 07:00–18:00</div>
+        </div>
+      </div>
+
+      <!-- COL 3: Production data -->
+      <div class="form-section">
+        <div class="form-section-label">03 / Production Data <span class="optional-tag">optional</span></div>
+
+        <div style="font-size:12px;color:var(--text-dim);line-height:1.6;">
+          Enter monthly production volumes to calculate energy intensity (kWh per unit). Leave blank to skip benchmarking.
+        </div>
+
+        <div>
+          <label>Unit label (e.g. tonnes, widgets, units)</label>
+          <input type="text" id="prodUnit" placeholder="tonnes" value="">
+        </div>
+
+        <div>
+          <label>Monthly production volumes</label>
+          <div class="prod-grid" id="prodGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="analyseBtn" onclick="runAnalysis()">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Analyse Site
+      </button>
+      <button class="btn btn-secondary" onclick="loadSampleData()">Load sample data</button>
+      <span id="analyseError" style="color:var(--danger);font-size:12px;"></span>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard">
+
+    <!-- KPI ROW -->
+    <div class="kpi-row" id="kpiRow"></div>
+
+    <!-- CHARTS ROW 1 -->
+    <div class="charts-grid">
+      <div class="chart-card full">
+        <div class="chart-title">Monthly Consumption & Cost</div>
+        <div class="chart-subtitle">Total kWh and estimated cost per month — highest and lowest highlighted</div>
+        <div class="chart-wrap"><canvas id="chartMonthly" height="90"></canvas></div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 2 -->
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">Peak & Minimum Half-Hour Demand</div>
+        <div class="chart-subtitle">Max and min 30-min interval reading per month (kWh)</div>
+        <div class="chart-wrap"><canvas id="chartPeakMin" height="150"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Average Daily Load Profile</div>
+        <div class="chart-subtitle">Mean consumption by half-hour period across the year</div>
+        <div class="chart-wrap"><canvas id="chartDailyProfile" height="150"></canvas></div>
+      </div>
+    </div>
+
+    <!-- IN HOURS / OUT OF HOURS -->
+    <div class="chart-card" style="margin-bottom:20px;">
+      <div class="chart-title">Operating Hours vs Out-of-Hours Consumption</div>
+      <div class="chart-subtitle">How consumption splits between scheduled operating periods and unoccupied periods</div>
+      <div class="split-section" id="splitSection"></div>
+      <div class="chart-wrap" style="margin-top:20px;"><canvas id="chartSplit" height="70"></canvas></div>
+    </div>
+
+    <!-- ANOMALIES -->
+    <div class="chart-card" style="margin-bottom:20px;" id="anomalyCard">
+      <div class="chart-title">Consumption Anomalies</div>
+      <div class="chart-subtitle">Unusual patterns and outliers detected in the data</div>
+      <div class="anomaly-list" id="anomalyList"></div>
+    </div>
+
+    <!-- BENCHMARK (shown if production data provided) -->
+    <div class="chart-card" style="margin-bottom:20px;display:none;" id="benchCard">
+      <div class="chart-title">Energy Intensity Benchmark</div>
+      <div class="chart-subtitle" id="benchSubtitle">kWh per unit produced per month</div>
+      <div class="bench-grid" id="benchGrid"></div>
+    </div>
+
+    <!-- AI COMMENTARY -->
+    <div class="ai-panel" id="aiPanel">
+      <div class="ai-header">
+        <div class="ai-badge">AI</div>
+        <div class="ai-title">Energy Intelligence Report</div>
+      </div>
+      <div class="ai-content" id="aiContent">
+        <div class="ai-loading">
+          <div class="spinner"></div>
+          Generating AI commentary…
+        </div>
+      </div>
+    </div>
+
+    <div style="height:60px;"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let parsedRows = [];   // [{dt: Date, kwh: number}]
+let months = [];       // [{label, rows, ...stats}]
+let activeDays = new Set([1,2,3,4,5]);
+let charts = {};
+
+// ─── DAY PICKER ───────────────────────────────────────────────────────────────
+document.querySelectorAll('.day-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const d = +btn.dataset.day;
+    if (activeDays.has(d)) activeDays.delete(d);
+    else activeDays.add(d);
+    btn.classList.toggle('active', activeDays.has(d));
+    updateSchedSummary();
+  });
+});
+
+document.getElementById('opStart').addEventListener('change', updateSchedSummary);
+document.getElementById('opEnd').addEventListener('change', updateSchedSummary);
+
+function updateSchedSummary() {
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const names = [1,2,3,4,5,6,0].filter(d=>activeDays.has(d)).map(d=>days[d]);
+  const start = document.getElementById('opStart').value;
+  const end = document.getElementById('opEnd').value;
+  document.getElementById('schedSummary').textContent =
+    (names.length ? names.join(', ') : 'No days') + `, ${start}–${end}`;
+}
+
+// ─── PROD GRID ─────────────────────────────────────────────────────────────────
+function buildProdGrid(monthLabels) {
+  const grid = document.getElementById('prodGrid');
+  grid.innerHTML = '';
+  monthLabels.forEach(m => {
+    const cell = document.createElement('div');
+    cell.className = 'prod-cell';
+    cell.innerHTML = `<label>${m}</label><input type="number" class="prod-input" data-month="${m}" placeholder="0" min="0">`;
+    grid.appendChild(cell);
+  });
+}
+
+// ─── FILE HANDLING ─────────────────────────────────────────────────────────────
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    parseCSV(e.target.result, file.name);
+  };
+  reader.readAsText(file);
+}
+
+// Drag-drop
+const drop = document.getElementById('fileDrop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('dragover'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) { document.getElementById('csvFile').files = e.dataTransfer.files; parseCSV_file(file); }
+});
+
+function parseCSV_file(file) {
+  const reader = new FileReader();
+  reader.onload = e => parseCSV(e.target.result, file.name);
+  reader.readAsText(file);
+}
+
+function parseCSV(text, name) {
+  Papa.parse(text, {
+    header: true, skipEmptyLines: true,
+    complete: result => {
+      const rows = result.data;
+      if (!rows.length) { showToast('CSV appears empty'); return; }
+
+      // Auto-detect columns
+      const keys = Object.keys(rows[0]);
+      let dtKey = null, kwhKey = null;
+
+      // Find datetime column
+      for (const k of keys) {
+        const v = rows[0][k];
+        if (/date|time|period|timestamp/i.test(k) || isDateLike(v)) { dtKey = k; break; }
+      }
+      // Find kWh column
+      for (const k of keys) {
+        if (k === dtKey) continue;
+        if (/kwh|consumption|energy|usage|demand|reading|value/i.test(k) || isNumeric(rows[0][k])) {
+          kwhKey = k; break;
+        }
+      }
+
+      if (!dtKey || !kwhKey) {
+        // Fallback: first col = datetime, second = kwh
+        dtKey = keys[0]; kwhKey = keys[1];
+      }
+
+      parsedRows = [];
+      let skipped = 0;
+      rows.forEach(r => {
+        const dt = parseDate(r[dtKey]);
+        const kwh = parseFloat(r[kwhKey]);
+        if (dt && !isNaN(kwh)) parsedRows.push({dt, kwh});
+        else skipped++;
+      });
+
+      if (parsedRows.length < 48) { showToast('Too few valid rows detected. Check CSV format.'); return; }
+
+      // Extract month labels
+      const mLabels = getMonthLabels(parsedRows);
+      buildProdGrid(mLabels);
+
+      document.getElementById('fileLoaded').textContent =
+        `✓ ${parsedRows.length.toLocaleString()} rows loaded (${skipped} skipped)`;
+      document.getElementById('statusDot').classList.add('active');
+      document.getElementById('statusLabel').textContent = `${parsedRows.length.toLocaleString()} intervals loaded`;
+      showToast(`Loaded ${parsedRows.length.toLocaleString()} rows from ${name}`, 'success');
+    },
+    error: err => showToast('Parse error: ' + err.message)
+  });
+}
+
+function isDateLike(v) {
+  if (!v) return false;
+  return !isNaN(Date.parse(v)) || /\d{1,2}[\/\-]\d{1,2}/.test(v);
+}
+
+function isNumeric(v) { return v !== '' && !isNaN(parseFloat(v)); }
+
+function parseDate(v) {
+  if (!v) return null;
+  // Handle DD/MM/YYYY HH:MM and variants
+  const m = String(v).match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\s*(\d{1,2}):(\d{2})/);
+  if (m) {
+    const [,d,mo,y,h,mi] = m;
+    const yr = y.length===2 ? 2000+parseInt(y) : parseInt(y);
+    return new Date(yr, parseInt(mo)-1, parseInt(d), parseInt(h), parseInt(mi));
+  }
+  const dt = new Date(v);
+  return isNaN(dt) ? null : dt;
+}
+
+function getMonthLabels(rows) {
+  const seen = new Set();
+  const labels = [];
+  rows.forEach(r => {
+    const key = `${r.dt.getFullYear()}-${String(r.dt.getMonth()+1).padStart(2,'0')}`;
+    if (!seen.has(key)) { seen.add(key); labels.push(key); }
+  });
+  return labels.slice(0,12);
+}
+
+// ─── SAMPLE DATA ──────────────────────────────────────────────────────────────
+function loadSampleData() {
+  // Generate 12 months of synthetic half-hourly data
+  const rows = [];
+  const start = new Date(2024, 0, 1, 0, 0); // Jan 1 2024
+  let cur = new Date(start);
+  const end = new Date(2025, 0, 1);
+
+  const monthBase = [120,115,110,95,85,75,80,85,90,100,110,125];
+
+  while (cur < end) {
+    const h = cur.getHours(), min = cur.getMinutes();
+    const dow = cur.getDay(); // 0=Sun
+    const mo = cur.getMonth();
+    const isOp = (dow >= 1 && dow <= 5) && (h >= 7 && (h < 18 || (h===18&&min===0)));
+
+    let base = isOp ? monthBase[mo] : 15 + Math.random()*10;
+    // Profile shape
+    if (isOp) {
+      const frac = ((h-7)*2 + (min===30?1:0)) / 22;
+      const bell = 1 - 2*Math.pow(frac-0.4, 2);
+      base = base * (0.7 + 0.3*bell);
+    }
+    // Noise + occasional anomaly
+    const noise = (Math.random()-0.5)*0.15;
+    const anomaly = Math.random() < 0.003 ? 2.5 : 1;
+    const kwh = Math.max(2, base/48 * (1+noise) * anomaly);
+
+    const dateStr = cur.toISOString().replace('T',' ').substring(0,16);
+    rows.push({Datetime: dateStr, kWh: kwh.toFixed(3)});
+
+    cur = new Date(cur.getTime() + 30*60*1000);
+  }
+
+  const csv = Papa.unparse(rows);
+  parseCSV(csv, 'sample_data.csv');
+}
+
+// ─── ANALYSIS ─────────────────────────────────────────────────────────────────
+function runAnalysis() {
+  const err = document.getElementById('analyseError');
+  err.textContent = '';
+
+  if (!parsedRows.length) { err.textContent = 'Please upload a CSV file first.'; return; }
+
+  const cost = parseFloat(document.getElementById('energyCost').value);
+  if (isNaN(cost)||cost<=0) { err.textContent = 'Enter a valid energy cost.'; return; }
+
+  const opStart = timeToMins(document.getElementById('opStart').value);
+  const opEnd = timeToMins(document.getElementById('opEnd').value);
+
+  // Process months
+  months = buildMonthStats(parsedRows, activeDays, opStart, opEnd, cost);
+
+  // Production data
+  const prodInputs = document.querySelectorAll('.prod-input');
+  const prodData = {};
+  let hasProd = false;
+  prodInputs.forEach(inp => {
+    const v = parseFloat(inp.value);
+    if (!isNaN(v) && v > 0) { prodData[inp.dataset.month] = v; hasProd = true; }
+  });
+
+  const prodUnit = document.getElementById('prodUnit').value || 'unit';
+
+  renderDashboard(months, cost, hasProd, prodData, prodUnit);
+
+  document.getElementById('setupPanel').style.display = 'none';
+  document.getElementById('dashboard').classList.add('visible');
+  window.scrollTo({top:0,behavior:'smooth'});
+
+  // AI commentary
+  fetchAICommentary(months, activeDays, opStart, opEnd, cost, hasProd, prodData, prodUnit);
+}
+
+function timeToMins(t) {
+  const [h,m] = t.split(':').map(Number);
+  return h*60+m;
+}
+
+function isOperating(dt, activeDays, opStart, opEnd) {
+  const dow = dt.getDay();
+  if (!activeDays.has(dow)) return false;
+  const mins = dt.getHours()*60 + dt.getMinutes();
+  return mins >= opStart && mins < opEnd;
+}
+
+function buildMonthStats(rows, activeDays, opStart, opEnd, cost) {
+  const byMonth = {};
+  rows.forEach(r => {
+    const key = `${r.dt.getFullYear()}-${String(r.dt.getMonth()+1).padStart(2,'0')}`;
+    if (!byMonth[key]) byMonth[key] = [];
+    byMonth[key].push(r);
+  });
+
+  return Object.entries(byMonth).sort(([a],[b])=>a.localeCompare(b)).slice(0,12).map(([key, rows]) => {
+    const total = rows.reduce((s,r)=>s+r.kwh, 0);
+    const inHours = rows.filter(r=>isOperating(r.dt, activeDays, opStart, opEnd));
+    const outHours = rows.filter(r=>!isOperating(r.dt, activeDays, opStart, opEnd));
+    const inKwh = inHours.reduce((s,r)=>s+r.kwh,0);
+    const outKwh = outHours.reduce((s,r)=>s+r.kwh,0);
+    const peak = Math.max(...rows.map(r=>r.kwh));
+    const min = Math.min(...rows.map(r=>r.kwh));
+    const peakRow = rows.find(r=>r.kwh===peak);
+    const label = key; // YYYY-MM
+    const monthName = new Date(key+'-15').toLocaleString('en',{month:'short',year:'2-digit'});
+
+    // Daily profile (48 slots)
+    const profile = Array(48).fill(0);
+    const profileCount = Array(48).fill(0);
+    rows.forEach(r => {
+      const slot = r.dt.getHours()*2 + (r.dt.getMinutes()>=30?1:0);
+      profile[slot] += r.kwh;
+      profileCount[slot]++;
+    });
+    const avgProfile = profile.map((v,i)=>profileCount[i]>0?v/profileCount[i]:0);
+
+    return {key, label: monthName, total, inKwh, outKwh, peak, min, peakRow, cost: total*cost, avgProfile, rows};
+  });
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+function renderDashboard(months, cost, hasProd, prodData, prodUnit) {
+  renderKPIs(months, cost);
+  renderMonthlyChart(months);
+  renderPeakMinChart(months);
+  renderDailyProfile(months);
+  renderSplit(months);
+  renderAnomalies(months);
+  if (hasProd) renderBenchmark(months, prodData, prodUnit);
+}
+
+function renderKPIs(months, costRate) {
+  const totalKwh = months.reduce((s,m)=>s+m.total,0);
+  const totalCost = months.reduce((s,m)=>s+m.cost,0);
+  const outKwh = months.reduce((s,m)=>s+m.outKwh,0);
+  const outPct = totalKwh ? (outKwh/totalKwh*100).toFixed(1) : 0;
+  const peakDemand = Math.max(...months.map(m=>m.peak));
+  const highMonth = months.reduce((a,b)=>b.total>a.total?b:a);
+  const lowMonth = months.reduce((a,b)=>b.total<a.total?b:a);
+  const floorArea = parseFloat(document.getElementById('floorArea').value);
+
+  const kpis = [
+    { label: 'Total Consumption', value: fmt(totalKwh,0), unit: 'kWh / 12 months', sub: `Avg ${fmt(totalKwh/12,0)} kWh/month`, cls: '' },
+    { label: 'Total Energy Cost', value: '$'+fmt(totalCost,0), unit: `@ $${costRate}/kWh`, sub: `Avg $${fmt(totalCost/12,0)}/month`, cls: 'warn' },
+    { label: 'Peak Half-Hour', value: fmt(peakDemand,2), unit: 'kWh (single interval)', sub: 'Highest demand recorded', cls: 'info' },
+    { label: 'Out-of-Hours %', value: outPct+'%', unit: 'of total consumption', sub: `${fmt(outKwh,0)} kWh unoccupied`, cls: outPct>30?'danger':'' },
+    { label: 'Highest Month', value: highMonth.label, unit: fmt(highMonth.total,0)+' kWh', sub: `$${fmt(highMonth.cost,0)} cost`, cls: '' }
+  ];
+
+  if (!isNaN(floorArea) && floorArea > 0) {
+    kpis[4] = { label: 'Energy Intensity', value: fmt(totalKwh/floorArea,0), unit: 'kWh/m²/year', sub: `${floorArea} m² floor area`, cls: 'info' };
+  }
+
+  const row = document.getElementById('kpiRow');
+  row.innerHTML = kpis.map(k => `
+    <div class="kpi-card ${k.cls}">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${k.value}</div>
+      <div class="kpi-unit">${k.unit}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>
+  `).join('');
+}
+
+function renderMonthlyChart(months) {
+  const maxTotal = Math.max(...months.map(m=>m.total));
+  const minTotal = Math.min(...months.map(m=>m.total));
+
+  const bgColors = months.map(m => {
+    if (m.total === maxTotal) return 'rgba(224,162,57,0.85)';
+    if (m.total === minTotal) return 'rgba(57,132,224,0.85)';
+    return 'rgba(57,224,122,0.6)';
+  });
+
+  if (charts.monthly) charts.monthly.destroy();
+  charts.monthly = new Chart(document.getElementById('chartMonthly'), {
+    type: 'bar',
+    data: {
+      labels: months.map(m=>m.label),
+      datasets: [
+        {
+          label: 'Consumption (kWh)',
+          data: months.map(m=>m.total.toFixed(0)),
+          backgroundColor: bgColors,
+          borderColor: bgColors.map(c=>c.replace(/[\d\.]+\)$/,'1)')),
+          borderWidth: 1,
+          borderRadius: 4,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Cost ($)',
+          data: months.map(m=>m.cost.toFixed(2)),
+          type: 'line',
+          borderColor: '#e05039',
+          backgroundColor: 'rgba(224,80,57,0.1)',
+          borderWidth: 2,
+          fill: false,
+          pointRadius: 4,
+          pointBackgroundColor: '#e05039',
+          yAxisID: 'y2',
+          tension: 0.3
+        }
+      ]
+    },
+    options: chartOptions({
+      scales: {
+        y: { position:'left', grid:{color:'rgba(30,48,32,0.8)'}, ticks:{color:'#5a7860',font:{family:'DM Mono'}}, title:{display:true,text:'kWh',color:'#5a7860'} },
+        y2: { position:'right', grid:{drawOnChartArea:false}, ticks:{color:'#e05039',font:{family:'DM Mono'},callback:v=>'$'+fmt(v,0)}, title:{display:true,text:'Cost ($)',color:'#e05039'} }
+      }
+    })
+  });
+}
+
+function renderPeakMinChart(months) {
+  if (charts.peakMin) charts.peakMin.destroy();
+  charts.peakMin = new Chart(document.getElementById('chartPeakMin'), {
+    type: 'bar',
+    data: {
+      labels: months.map(m=>m.label),
+      datasets: [
+        {
+          label: 'Peak kWh',
+          data: months.map(m=>m.peak.toFixed(3)),
+          backgroundColor: 'rgba(224,162,57,0.7)',
+          borderColor: '#e0a239',
+          borderWidth: 1,
+          borderRadius: 4
+        },
+        {
+          label: 'Min kWh',
+          data: months.map(m=>m.min.toFixed(3)),
+          backgroundColor: 'rgba(57,132,224,0.5)',
+          borderColor: '#3984e0',
+          borderWidth: 1,
+          borderRadius: 4
+        }
+      ]
+    },
+    options: chartOptions()
+  });
+}
+
+function renderDailyProfile(months) {
+  // Average across all months
+  const combined = Array(48).fill(0);
+  months.forEach(m => m.avgProfile.forEach((v,i)=>combined[i]+=v));
+  const avg = combined.map(v=>v/months.length);
+
+  const labels = Array.from({length:48},(_,i)=>{
+    const h=Math.floor(i/2), m=i%2===0?'00':'30';
+    return i%4===0?`${String(h).padStart(2,'0')}:${m}`:'';
+  });
+
+  const opStart = timeToMins(document.getElementById('opStart').value);
+  const opEnd = timeToMins(document.getElementById('opEnd').value);
+
+  const colors = avg.map((_,i) => {
+    const mins = Math.floor(i/2)*60 + (i%2)*30;
+    return mins >= opStart && mins < opEnd
+      ? 'rgba(57,224,122,0.7)'
+      : 'rgba(224,80,57,0.4)';
+  });
+
+  if (charts.dailyProfile) charts.dailyProfile.destroy();
+  charts.dailyProfile = new Chart(document.getElementById('chartDailyProfile'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Avg kWh',
+        data: avg.map(v=>v.toFixed(4)),
+        backgroundColor: colors,
+        borderWidth: 0,
+        borderRadius: 2
+      }]
+    },
+    options: chartOptions({ plugins: { legend: { display: false } } })
+  });
+}
+
+function renderSplit(months) {
+  const totalIn = months.reduce((s,m)=>s+m.inKwh,0);
+  const totalOut = months.reduce((s,m)=>s+m.outKwh,0);
+  const total = totalIn + totalOut;
+  const inPct = (totalIn/total*100).toFixed(1);
+  const outPct = (totalOut/total*100).toFixed(1);
+
+  document.getElementById('splitSection').innerHTML = `
+    <div class="split-bar-wrap">
+      <div class="split-bar-seg" style="width:${inPct}%;background:rgba(57,224,122,0.6);color:#0a0f0d;font-weight:600;">${inPct}%</div>
+      <div class="split-bar-seg" style="width:${outPct}%;background:rgba(224,80,57,0.5);color:#fff;font-weight:600;">${outPct}%</div>
+    </div>
+    <div class="split-legend">
+      <div class="split-legend-item"><div class="legend-dot" style="background:rgba(57,224,122,0.6)"></div>Operating hours: ${fmt(totalIn,0)} kWh (${inPct}%)</div>
+      <div class="split-legend-item"><div class="legend-dot" style="background:rgba(224,80,57,0.5)"></div>Out-of-hours: ${fmt(totalOut,0)} kWh (${outPct}%)</div>
+    </div>
+  `;
+
+  if (charts.split) charts.split.destroy();
+  charts.split = new Chart(document.getElementById('chartSplit'), {
+    type: 'bar',
+    data: {
+      labels: months.map(m=>m.label),
+      datasets: [
+        {
+          label: 'In-Hours kWh',
+          data: months.map(m=>m.inKwh.toFixed(0)),
+          backgroundColor: 'rgba(57,224,122,0.6)',
+          borderWidth: 0,
+          borderRadius: 4,
+          stack: 'stack'
+        },
+        {
+          label: 'Out-of-Hours kWh',
+          data: months.map(m=>m.outKwh.toFixed(0)),
+          backgroundColor: 'rgba(224,80,57,0.5)',
+          borderWidth: 0,
+          borderRadius: 4,
+          stack: 'stack'
+        }
+      ]
+    },
+    options: chartOptions()
+  });
+}
+
+function renderAnomalies(months) {
+  const anomalies = detectAnomalies(months);
+  const list = document.getElementById('anomalyList');
+
+  if (!anomalies.length) {
+    list.innerHTML = '<div style="color:var(--text-dim);font-size:12px;padding:12px 0;">No significant anomalies detected in this dataset.</div>';
+    return;
+  }
+
+  list.innerHTML = anomalies.map(a => `
+    <div class="anomaly-item ${a.level}">
+      <div class="anomaly-badge">${a.type}</div>
+      <div class="anomaly-text"><strong>${a.title}</strong><br>${a.desc}</div>
+    </div>
+  `).join('');
+}
+
+function detectAnomalies(months) {
+  const results = [];
+  const totals = months.map(m=>m.total);
+  const mean = totals.reduce((a,b)=>a+b,0)/totals.length;
+  const std = Math.sqrt(totals.map(v=>Math.pow(v-mean,2)).reduce((a,b)=>a+b,0)/totals.length);
+
+  months.forEach(m => {
+    const z = (m.total - mean) / std;
+    if (z > 1.8) results.push({level:'high', type:'HIGH USAGE', title:`${m.label} — Elevated consumption`, desc:`${fmt(m.total,0)} kWh, ${((z)*100/1.8).toFixed(0)}% above typical range. Review operations or equipment for this period.`});
+    if (z < -1.8) results.push({level:'low', type:'LOW USAGE', title:`${m.label} — Below-average consumption`, desc:`${fmt(m.total,0)} kWh, notably lower than average. May reflect shutdown, holiday period, or reduced production.`});
+  });
+
+  // Check out-of-hours ratio
+  months.forEach(m => {
+    const outPct = m.outKwh/m.total*100;
+    if (outPct > 40) results.push({level:'', type:'OUT-OF-HRS', title:`${m.label} — High out-of-hours consumption`, desc:`${outPct.toFixed(0)}% of consumption (${fmt(m.outKwh,0)} kWh) occurred outside operating hours. Investigate standby loads and equipment left running.`});
+  });
+
+  // Day-over-day variance within month — check if peak is >4x avg
+  months.forEach(m => {
+    const avgHh = m.total / m.rows.length;
+    if (m.peak > avgHh * 5) {
+      results.push({level:'', type:'SPIKE', title:`${m.label} — Demand spike detected`, desc:`Peak interval of ${m.peak.toFixed(2)} kWh is ${(m.peak/avgHh).toFixed(1)}x the monthly average half-hour. Check for simultaneous equipment starts or fault conditions.`});
+    }
+  });
+
+  // Weekend / holiday consumption check
+  const weekendKwh = months.reduce((s,m)=>{
+    return s + m.rows.filter(r=>[0,6].includes(r.dt.getDay())).reduce((a,b)=>a+b.kwh,0);
+  }, 0);
+  const totalKwh = months.reduce((s,m)=>s+m.total,0);
+  const wkendPct = weekendKwh/totalKwh*100;
+  if (!activeDays.has(0) && !activeDays.has(6) && wkendPct > 10) {
+    results.push({level:'', type:'WEEKEND', title:`Weekend consumption — ${wkendPct.toFixed(0)}% of total`, desc:`${fmt(weekendKwh,0)} kWh consumed on weekends despite site being non-operational. Check HVAC, refrigeration, and standby equipment schedules.`});
+  }
+
+  return results.slice(0, 8);
+}
+
+function renderBenchmark(months, prodData, prodUnit) {
+  const card = document.getElementById('benchCard');
+  card.style.display = 'block';
+  document.getElementById('benchSubtitle').textContent = `kWh per ${prodUnit} produced — lower is better`;
+
+  const grid = document.getElementById('benchGrid');
+  const items = months.filter(m=>prodData[m.key]).map(m=>{
+    const intensity = m.total / prodData[m.key];
+    return {label:m.label, intensity, prod:prodData[m.key]};
+  });
+
+  if (!items.length) { card.style.display = 'none'; return; }
+
+  const minI = Math.min(...items.map(i=>i.intensity));
+  const maxI = Math.max(...items.map(i=>i.intensity));
+
+  grid.innerHTML = items.map(item => {
+    const col = item.intensity === minI ? 'var(--accent)' : item.intensity === maxI ? 'var(--danger)' : 'var(--text)';
+    return `
+      <div class="bench-card">
+        <div class="bench-month">${item.label}</div>
+        <div class="bench-val" style="color:${col}">${item.intensity.toFixed(1)}</div>
+        <div class="bench-unit">kWh/${prodUnit}</div>
+        <div style="font-size:10px;color:var(--text-dim);margin-top:4px;">${fmt(item.prod,0)} ${prodUnit}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ─── AI COMMENTARY ────────────────────────────────────────────────────────────
+async function fetchAICommentary(months, activeDays, opStart, opEnd, costRate, hasProd, prodData, prodUnit) {
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const aiContent = document.getElementById('aiContent');
+
+  if (!apiKey) {
+    aiContent.innerHTML = generateLocalCommentary(months, costRate, hasProd, prodData, prodUnit);
+    return;
+  }
+
+  const totalKwh = months.reduce((s,m)=>s+m.total,0);
+  const totalCost = months.reduce((s,m)=>s+m.cost,0);
+  const outKwh = months.reduce((s,m)=>s+m.outKwh,0);
+  const outPct = (outKwh/totalKwh*100).toFixed(1);
+  const highMonth = months.reduce((a,b)=>b.total>a.total?b:a);
+  const lowMonth = months.reduce((a,b)=>b.total<a.total?b:a);
+  const floorArea = parseFloat(document.getElementById('floorArea').value);
+
+  const summary = {
+    totalKwh: totalKwh.toFixed(0),
+    totalCost: totalCost.toFixed(2),
+    costRate,
+    outOfHoursPct: outPct,
+    outOfHoursKwh: outKwh.toFixed(0),
+    highestMonth: highMonth.label,
+    highestKwh: highMonth.total.toFixed(0),
+    lowestMonth: lowMonth.label,
+    lowestKwh: lowMonth.total.toFixed(0),
+    floorArea: isNaN(floorArea) ? 'not provided' : floorArea,
+    energyIntensity: (!isNaN(floorArea)&&floorArea>0) ? (totalKwh/floorArea).toFixed(1)+' kWh/m²/yr' : 'not calculated',
+    operatingDays: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].filter((_,i)=>activeDays.has(i===0?0:i)),
+    opHours: `${Math.floor(opStart/60).toString().padStart(2,'0')}:${(opStart%60).toString().padStart(2,'0')} to ${Math.floor(opEnd/60).toString().padStart(2,'0')}:${(opEnd%60).toString().padStart(2,'0')}`,
+    monthlyData: months.map(m=>({month:m.label, kWh:m.total.toFixed(0), cost:m.cost.toFixed(2), outHrsPct:(m.outKwh/m.total*100).toFixed(0)})),
+    hasProd,
+    prodData: hasProd ? months.filter(m=>prodData[m.key]).map(m=>({month:m.label, intensity:(m.total/prodData[m.key]).toFixed(1), unit:prodUnit})) : null
+  };
+
+  const prompt = `You are an expert energy manager and sustainability consultant. Analyse this site's electricity consumption data and provide a professional, actionable energy intelligence report.
+
+DATA SUMMARY:
+${JSON.stringify(summary, null, 2)}
+
+Write a structured report with these sections:
+1. CONSUMPTION PROFILE — Key observations about the overall consumption pattern, seasonality, and notable trends
+2. OPERATING HOURS ANALYSIS — Comment on the ${outPct}% out-of-hours consumption, what it might indicate, and risks
+3. COST ANALYSIS — Observations on costs and the months with highest financial impact
+4. ANOMALIES & RISKS — Highlight any patterns that suggest equipment faults, inefficiencies, or unexpected usage
+5. ENERGY SAVING OPPORTUNITIES — 4-6 specific, quantified recommendations to reduce consumption and costs (estimate potential savings where possible)
+6. QUICK WINS — 2-3 actions that could be taken immediately with minimal cost
+
+${hasProd ? '7. PRODUCTION BENCHMARK — Comment on the energy intensity trend and what it means for operational efficiency\n' : ''}
+
+Be specific, professional, and quantitative where possible. Use $${costRate}/kWh for cost calculations. Format with clear section headers in capitals. Keep each section to 2-4 sentences. Make the recommendations practical and specific to the data provided.`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1500,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+
+    const text = data.content[0].text;
+    aiContent.innerHTML = formatAIResponse(text);
+  } catch(e) {
+    aiContent.innerHTML = generateLocalCommentary(months, costRate, hasProd, prodData, prodUnit);
+  }
+}
+
+function formatAIResponse(text) {
+  const sections = text.split(/\n(?=\d+\.|[A-Z][A-Z\s&]+—|[A-Z][A-Z\s&]+:)/);
+  return sections.map(s => {
+    const lines = s.trim().split('\n');
+    const title = lines[0].replace(/^\d+\.\s*/, '').replace(/[—:]\s*$/, '').trim();
+    const body = lines.slice(1).join('\n').trim() || lines[0];
+    if (lines.length === 1) {
+      return `<div class="section"><p>${escHtml(s.trim())}</p></div>`;
+    }
+    return `<div class="section"><h3>${escHtml(title)}</h3><p>${escHtml(body).replace(/\n/g,'<br>')}</p></div>`;
+  }).join('');
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function generateLocalCommentary(months, costRate, hasProd, prodData, prodUnit) {
+  const totalKwh = months.reduce((s,m)=>s+m.total,0);
+  const totalCost = months.reduce((s,m)=>s+m.cost,0);
+  const outKwh = months.reduce((s,m)=>s+m.outKwh,0);
+  const outPct = (outKwh/totalKwh*100).toFixed(1);
+  const highMonth = months.reduce((a,b)=>b.total>a.total?b:a);
+  const lowMonth = months.reduce((a,b)=>b.total<a.total?b:a);
+  const potentialSaving = (outKwh * 0.3 * costRate).toFixed(0);
+
+  return `
+    <div class="section">
+      <h3>Consumption Profile</h3>
+      <p>Total annual consumption of <strong>${fmt(totalKwh,0)} kWh</strong> at a cost of <strong>$${fmt(totalCost,0)}</strong> 
+      indicates ${totalKwh/12 > 10000 ? 'a high-energy intensity site' : 'a moderate energy profile'}. 
+      Consumption peaks in <strong>${highMonth.label}</strong> (${fmt(highMonth.total,0)} kWh) and reaches its lowest in <strong>${lowMonth.label}</strong> (${fmt(lowMonth.total,0)} kWh), 
+      suggesting ${highMonth.total/lowMonth.total > 1.5 ? 'significant seasonality — likely driven by heating or cooling loads' : 'relatively stable demand with minor seasonal variation'}.</p>
+    </div>
+    <div class="section">
+      <h3>Out-of-Hours Risk</h3>
+      <p><strong>${outPct}% of consumption (${fmt(outKwh,0)} kWh, $${fmt(outKwh*costRate,0)})</strong> occurs outside operating hours. 
+      ${+outPct > 30 ? 'This is a significant concern — baseload consumption is high relative to operating hours consumption, suggesting equipment is not being properly shut down or isolated.' 
+        : outPct > 15 ? 'While not alarming, there is meaningful scope to reduce standby loads through better shutdown procedures and controls.'
+        : 'Out-of-hours consumption appears well-managed, though monitoring of baseload trends is recommended.'}
+      Focus should be placed on HVAC, refrigeration, IT infrastructure, and process equipment that may be running unnecessarily.</p>
+    </div>
+    <div class="section">
+      <h3>Energy Saving Opportunities</h3>
+      <ul>
+        <li>Implement automated shutdown schedules for non-critical equipment — targeting a 30% reduction in out-of-hours load could save approximately <strong>$${potentialSaving}/year</strong></li>
+        <li>Investigate the demand spike in <strong>${highMonth.label}</strong> — identify if concurrent equipment starts can be staggered to reduce peak demand charges</li>
+        <li>Consider a Building Management System (BMS) or energy monitoring platform to enable real-time alerting on consumption anomalies</li>
+        <li>Conduct a lighting audit — LED upgrades with occupancy sensors typically deliver 50-70% lighting energy savings</li>
+        <li>Review HVAC scheduling to ensure setback temperatures and ventilation rates align with actual occupancy schedules</li>
+      </ul>
+    </div>
+    <div class="section">
+      <h3>Quick Wins</h3>
+      <ul>
+        <li><strong>This week:</strong> Walk the site outside operating hours to identify equipment left running unnecessarily</li>
+        <li><strong>This month:</strong> Set computer power management policies to sleep/hibernate after 15 minutes idle</li>
+        <li><strong>This quarter:</strong> Install smart power strips or sub-metering on top 3 energy-consuming areas to build a clearer picture of load attribution</li>
+      </ul>
+    </div>
+    <div style="font-size:11px;color:var(--text-dim);margin-top:16px;border-top:1px solid var(--border);padding-top:12px;">
+      💡 Add your Anthropic API key above for a more detailed AI-powered analysis personalised to your specific data.
+    </div>
+  `;
+}
+
+// ─── CHART OPTIONS ────────────────────────────────────────────────────────────
+function chartOptions(overrides = {}) {
+  return {
+    responsive: true,
+    plugins: {
+      legend: { labels: { color: '#5a7860', font: { family: 'DM Mono', size: 11 } } },
+      tooltip: {
+        backgroundColor: '#111a15',
+        borderColor: '#1e3020',
+        borderWidth: 1,
+        titleColor: '#d4e8d8',
+        bodyColor: '#8aac90',
+        titleFont: { family: 'Syne', weight: 'bold' },
+        bodyFont: { family: 'DM Mono' }
+      },
+      ...overrides.plugins
+    },
+    scales: {
+      x: { grid: { color: 'rgba(30,48,32,0.8)' }, ticks: { color: '#5a7860', font: { family: 'DM Mono', size: 11 } }, ...overrides.x },
+      y: { grid: { color: 'rgba(30,48,32,0.8)' }, ticks: { color: '#5a7860', font: { family: 'DM Mono', size: 11 } }, ...overrides.y },
+      ...overrides.scales
+    },
+    animation: { duration: 600, easing: 'easeOutQuart' },
+    ...Object.fromEntries(Object.entries(overrides).filter(([k])=>!['plugins','scales'].includes(k)))
+  };
+}
+
+// ─── UTILS ────────────────────────────────────────────────────────────────────
+function fmt(n, dp=0) { return Number(n).toLocaleString('en', {minimumFractionDigits:dp, maximumFractionDigits:dp}); }
+
+function showToast(msg, type='error') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.background = type === 'success' ? 'var(--accent)' : 'var(--danger)';
+  t.style.color = type === 'success' ? '#0a0f0d' : '#fff';
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Re-show setup
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('dashboard').classList.contains('visible')) {
+    document.getElementById('setupPanel').style.display = '';
+    document.getElementById('dashboard').classList.remove('visible');
+  }
+});
+
+// Init
+updateSchedSummary();
+buildProdGrid(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']);
+</script>
+</body>
+</html>
